@@ -31,9 +31,16 @@ def generate_embeddings(texts: list[str]) -> list[list[float]]:
     try:
         client = genai.Client(api_key=api_key)
 
+        contents = [
+            types.Content(
+                parts=[types.Part.from_text(text=text)]
+            )
+            for text in texts
+        ]
+
         response = client.models.embed_content(
             model=EMBEDDING_MODEL,
-            contents=texts,
+            contents=contents,
             config=types.EmbedContentConfig(
                 output_dimensionality=EMBEDDING_DIMENSIONS,
             ),
