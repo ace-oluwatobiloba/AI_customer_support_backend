@@ -66,6 +66,8 @@ class User(AbstractBaseUser, PermissionsMixin):
         ACTIVE = "ACTIVE", "Active"
         INACTIVE = "INACTIVE", "Inactive"
         SUSPENDED = "SUSPENDED", "Suspended"
+        OFFBOARDING = "OFFBOARDING", "Offboarding"
+        OFFBOARDED = "OFFBOARDED", "Offboarded"
 
     id = models.UUIDField(
         primary_key=True,
@@ -248,3 +250,96 @@ class EmployeeInvitation(models.Model):
 
     def __str__(self):
         return f"{self.email} ({self.status})"
+
+
+
+class EmployeeOffboarding(models.Model):
+    """Auditable employee departure workflow requiring administrator approval."""
+
+    class Status(models.TextChoices):
+        PENDING_REVIEW = "PENDING_REVIEW", "Pending review"
+        COMPLETED = "COMPLETED", "Completed"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    employee = models.ForeignKey(
+        User, on_delete=models.PROTECT, related_name="offboarding_records"
+    )
+    initiated_by = models.ForeignKey(
+        User, on_delete=models.PROTECT, related_name="initiated_offboardings"
+    )
+    reason = models.CharField(max_length=255)
+    notes = models.TextField(blank=True)
+    effective_date = models.DateField()
+    status = models.CharField(
+        max_length=20, choices=Status.choices, default=Status.PENDING_REVIEW
+    )
+    approved_by = models.ForeignKey(
+        User, on_delete=models.PROTECT, null=True, blank=True,
+        related_name="approved_offboardings",
+    )
+    initiated_at = models.DateTimeField(auto_now_add=True)
+    completed_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["-initiated_at"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["employee"],
+                condition=models.Q(status="PENDING_REVIEW"),
+                name="unique_pending_employee_offboarding",
+            )
+        ]
+
+    def __str__(self):
+        return f"Offboarding: {self.employee.email} ({self.status})"
+
+
+class OffboardingTicketTransfer(models.Model):
+    """Proposed and administrator-approved disposition for one active ticket."""
+
+    class Status(models.TextChoices):
+        PENDING = "PENDING", "Pending review"
+        APPROVED = "APPROVED", "Reassigned"
+        ADMIN_QUEUE = "ADMIN_QUEUE", "Administrator queue"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    offboarding = models.ForeignKey(
+        EmployeeOffboarding, on_delete=models.PROTECT, related_name="transfers"
+    )
+    ticket = models.ForeignKey(
+        "support.Ticket", on_delete=models.PROTECT, related_name="offboarding_transfers"
+    )
+    previous_assignment = models.ForeignKey(
+        "support.TicketAssignment", on_delete=models.PROTECT,
+        related_name="offboarding_transfers",
+    )
+    proposed_agent = models.ForeignKey(
+        User, on_delete=models.PROTECT, null=True, blank=True,
+        related_name="proposed_offboarding_transfers",
+    )
+    approved_agent = models.ForeignKey(
+        User, on_delete=models.PROTECT, null=True, blank=True,
+        related_name="approved_offboarding_transfers",
+    )
+    status = models.CharField(
+        max_length=16, choices=Status.choices, default=Status.PENDING
+    )
+    reviewed_by = models.ForeignKey(
+        User, on_delete=models.PROTECT, null=True, blank=True,
+        related_name="reviewed_offboarding_transfers",
+    )
+    reviewed_at = models.DateTimeField(null=True, blank=True)
+    exception_reason = models.TextField(blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["created_at"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["offboarding", "ticket"],
+                name="unique_offboarding_ticket_transfer",
+            )
+        ]
+
+    def __str__(self):
+        return f"{self.ticket.ticket_number}: {self.status}"

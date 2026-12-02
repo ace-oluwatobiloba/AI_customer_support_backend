@@ -1,0 +1,15 @@
+{% extends "staff_admin/base.html" %}{% block title %}Offboarding review{% endblock %}{% block content %}
+<p class="muted">EMPLOYEE LIFECYCLE · OFFBOARDING REVIEW</p><h1>{{ record.employee.email }}</h1>
+<div class="panel"><p><strong>Reason:</strong> {{ record.reason }}</p><p><strong>Effective date:</strong> {{ record.effective_date }}</p><p><strong>Initiated by:</strong> {{ record.initiated_by.email }}</p><p><strong>Status:</strong> {{ record.get_status_display }}</p><p>{{ record.notes }}</p></div>
+<h2>Outstanding ticket dispositions</h2><p class="muted">The suggested replacement is calculated using current workload and capacity. Select a different agent to override it, or leave the selection empty to place the ticket in the administrator-managed queue.</p>
+<div class="tablewrap"><table><thead><tr><th>Ticket</th><th>Proposed agent</th><th>Current status</th><th>Administrator decision</th></tr></thead><tbody>
+{% for transfer in transfers %}<tr><td><strong>{{ transfer.ticket.ticket_number }}</strong><br>{{ transfer.ticket.title }}</td><td>{{ transfer.proposed_agent.email|default:"No capacity — review required" }}</td><td><span class="pill">{{ transfer.get_status_display }}</span></td><td>
+{% if transfer.status == "PENDING" %}<form method="post" action="{% url 'admin-review-offboarding-transfer' record.id transfer.id %}">{% csrf_token %}
+<label>Replacement agent / disposition</label><select name="agent_id"><option value="">Place in administrator queue</option>{% for agent in eligible_agents %}<option value="{{ agent.id }}" {% if transfer.proposed_agent_id == agent.id %}selected{% endif %}>{{ agent.email }}</option>{% endfor %}</select><label>Queue reason (required if no agent is selected)</label><textarea name="queue_reason" placeholder="Explain why this ticket remains in the administrator queue"></textarea><div class="actions"><button>Approve disposition</button></div></form>
+{% else %}<strong>{{ transfer.approved_agent.email|default:"Administrator queue" }}</strong>{% if transfer.exception_reason %}<p class="muted">{{ transfer.exception_reason }}</p>{% endif %}{% endif %}
+</td></tr>{% empty %}<tr><td colspan="4">No outstanding active tickets were assigned to this employee.</td></tr>{% endfor %}
+</tbody></table></div>
+<p><a href="{% url 'admin-ticket-queue' %}">Open the persistent administrator ticket queue →</a></p>
+<div class="panel"><h2>Complete offboarding</h2><p>Completion requires every outstanding ticket to have an approved reassignment or an explicit administrator-queue disposition.</p>
+{% if can_complete and record.status == "PENDING_REVIEW" %}<form method="post" action="{% url 'admin-complete-offboarding' record.id %}">{% csrf_token %}<button class="danger">Confirm and complete offboarding</button></form>{% elif record.status == "COMPLETED" %}<span class="pill">Completed by {{ record.approved_by.email }} at {{ record.completed_at }}</span>{% else %}<span class="pill">Review all pending ticket dispositions first</span>{% endif %}</div>
+{% endblock %}

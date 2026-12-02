@@ -1,0 +1,14 @@
+{% extends "staff_admin/base.html" %}{% block title %}Employee management{% endblock %}{% block content %}
+<p class="muted">STAFF MANAGEMENT</p><h1>Employee directory</h1><p class="muted">Account suspension/reactivation remains available through the existing employee-management API. Offboarding is a separate controlled process.</p>
+<div class="tablewrap"><table><thead><tr><th>Employee</th><th>Employee code</th><th>Department</th><th>Account status</th><th>Action</th></tr></thead><tbody>
+{% for employee in employees %}<tr><td>{{ employee.email }}</td><td>{{ employee.agent_profile.employee_code|default:"—" }}</td><td>{{ employee.agent_profile.department|default:"—" }}</td><td><span class="pill">{{ employee.get_status_display }}</span></td><td>
+{% if employee.status == "ACTIVE" or employee.status == "SUSPENDED" %}{% if employee.id not in pending_employee_ids %}
+<form method="post" action="{% url 'admin-initiate-offboarding' employee.id %}">{% csrf_token %}
+<div class="formrow"><div><label>Departure reason</label><input name="reason" maxlength="255" required placeholder="e.g. Resignation"></div><div><label>Effective date</label><input type="date" name="effective_date" required value="{{ today|date:'Y-m-d' }}"></div></div>
+<label>Administrative notes</label><textarea name="notes" placeholder="Optional context"></textarea><div class="actions"><button class="danger">Initiate offboarding</button></div></form>
+{% elif employee.id in pending_employee_ids %}<span class="pill">Offboarding pending</span>{% else %}<span class="muted">No action available</span>{% endif %}{% else %}<span class="muted">No action available</span>{% endif %}
+</td></tr>{% empty %}<tr><td colspan="5">No agent accounts found.</td></tr>{% endfor %}
+</tbody></table></div>
+<section class="panel" style="margin-top:22px"><h2>Pending offboarding reviews</h2>
+{% for item in pending_offboardings %}<p><strong>{{ item.employee.email }}</strong> · {{ item.initiated_at|date:"d M Y H:i" }} · <a href="{% url 'admin-offboarding-detail' item.id %}">Review ticket dispositions →</a></p>{% empty %}<p class="muted">No pending offboarding reviews.</p>{% endfor %}</section>
+{% endblock %}

@@ -301,6 +301,10 @@ class AgentStatusView(APIView):
     def patch(self, request, user_id):
         ActiveAdministratorPermission.check(request.user)
         agent = get_object_or_404(User, pk=user_id, role=User.Role.AGENT)
+        if agent.status in (User.Status.OFFBOARDING, User.Status.OFFBOARDED):
+            raise PermissionDenied(
+                "Offboarding accounts cannot be reactivated through the status endpoint."
+            )
         serializer = AgentStatusSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         new_status = serializer.validated_data["status"]

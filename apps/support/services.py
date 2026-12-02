@@ -77,7 +77,7 @@ class TicketAssignmentError(Exception):
 
 
 @transaction.atomic
-def assign_ticket(*, ticket_id, agent_id, assigned_by, reason=""):
+def assign_ticket(*, ticket_id, agent_id, assigned_by, reason="", allow_admin_queue=False):
     """
     Assign or reassign a ticket to an eligible agent.
 
@@ -102,6 +102,16 @@ def assign_ticket(*, ticket_id, agent_id, assigned_by, reason=""):
         raise TicketAssignmentError(
             "The requested ticket does not exist."
         ) from exc
+
+    from apps.accounts.models import OffboardingTicketTransfer
+    is_admin_queued = OffboardingTicketTransfer.objects.filter(
+        ticket_id=ticket.pk,
+        status=OffboardingTicketTransfer.Status.ADMIN_QUEUE,
+    ).exists()
+    if is_admin_queued and not allow_admin_queue:
+        raise TicketAssignmentError(
+            "This ticket is reserved for administrator queue resolution."
+        )
 
     try:
         agent = User.objects.get(
@@ -170,6 +180,13 @@ def auto_assign_ticket(*, ticket_id):
         raise TicketAssignmentError(
             "The requested ticket does not exist."
         ) from exc
+
+    from apps.accounts.models import OffboardingTicketTransfer
+    if OffboardingTicketTransfer.objects.filter(
+        ticket_id=ticket.pk,
+        status=OffboardingTicketTransfer.Status.ADMIN_QUEUE,
+    ).exists():
+        return None
 
     if ticket.status in (
         Ticket.Status.RESOLVED,
@@ -313,6 +330,15 @@ def claim_escalated_ticket(*, ticket_id, agent):
 
     if ticket.status != Ticket.Status.ESCALATED:
         raise TicketClaimError("Only escalated tickets may be claimed.")
+
+    from apps.accounts.models import OffboardingTicketTransfer
+    if OffboardingTicketTransfer.objects.filter(
+        ticket_id=ticket.pk,
+        status=OffboardingTicketTransfer.Status.ADMIN_QUEUE,
+    ).exists():
+        raise TicketClaimError(
+            "This ticket is reserved for administrator review and cannot be claimed."
+        )
 
     current = (
         TicketAssignment.objects.select_for_update()

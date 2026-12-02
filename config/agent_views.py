@@ -7,7 +7,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
-from apps.accounts.models import User
+from apps.accounts.models import OffboardingTicketTransfer, User
 from apps.audit.services import record_audit_event
 from apps.conversations.models import Conversation
 from apps.conversations.services.handover_service import (
@@ -44,7 +44,12 @@ def _assigned_tickets(agent):
 def agent_dashboard(request):
     assigned = _assigned_tickets(request.user)
     # Include tickets with no assignment or historical assignments but no current owner.
-    queue = Ticket.objects.filter(status=Ticket.Status.ESCALATED).annotate(
+    admin_queued_ticket_ids = OffboardingTicketTransfer.objects.filter(
+        status=OffboardingTicketTransfer.Status.ADMIN_QUEUE
+    ).values("ticket_id")
+    queue = Ticket.objects.filter(status=Ticket.Status.ESCALATED).exclude(
+        pk__in=admin_queued_ticket_ids
+    ).annotate(
         active_assignments=Count(
             "assignments",
             filter=Q(assignments__unassigned_at__isnull=True),
@@ -66,7 +71,12 @@ def agent_dashboard(request):
 
 @_agent_required
 def agent_queue(request):
-    tickets = Ticket.objects.filter(status=Ticket.Status.ESCALATED).annotate(
+    admin_queued_ticket_ids = OffboardingTicketTransfer.objects.filter(
+        status=OffboardingTicketTransfer.Status.ADMIN_QUEUE
+    ).values("ticket_id")
+    tickets = Ticket.objects.filter(status=Ticket.Status.ESCALATED).exclude(
+        pk__in=admin_queued_ticket_ids
+    ).annotate(
         active_assignments=Count("assignments", filter=Q(assignments__unassigned_at__isnull=True))
     ).filter(active_assignments=0).select_related("customer").order_by("-updated_at")
     return render(request, "agents/ticket_list.html", {

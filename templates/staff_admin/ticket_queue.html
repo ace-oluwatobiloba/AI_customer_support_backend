@@ -1,0 +1,34 @@
+{% extends "staff_admin/base.html" %}
+{% block title %}Administrator ticket queue{% endblock %}
+{% block content %}
+<p class="muted">TICKET OPERATIONS · ADMINISTRATOR QUEUE</p>
+<h1>Administrator ticket queue</h1>
+<p class="muted">These tickets were deliberately held for administrator handling during employee offboarding. They are excluded from automatic assignment and agent self-claim until resolved here.</p>
+<div class="tablewrap">
+<table>
+<thead><tr><th>Ticket</th><th>Status / priority</th><th>Offboarding context</th><th>Queue reason</th><th>Assign to active agent</th></tr></thead>
+<tbody>
+{% for transfer in queued_transfers %}
+<tr>
+<td><strong>{{ transfer.ticket.ticket_number }}</strong><br>{{ transfer.ticket.title }}<br><span class="muted">Customer: {{ transfer.ticket.customer.email }}</span></td>
+<td><span class="pill">{{ transfer.ticket.get_status_display }}</span><br>{{ transfer.ticket.get_priority_display }}</td>
+<td>{{ transfer.offboarding.employee.email }}<br><span class="muted">Effective {{ transfer.offboarding.effective_date }}</span></td>
+<td>{{ transfer.exception_reason|default:"No reason recorded." }}<br><span class="muted">Previously assigned to {{ transfer.previous_assignment.agent.email }}</span></td>
+<td>
+<form method="post" action="{% url 'admin-resolve-ticket-queue-item' transfer.id %}">
+{% csrf_token %}
+<label>Replacement agent</label>
+<select name="agent_id" required>
+<option value="">Select an active agent</option>
+{% for agent in eligible_agents %}<option value="{{ agent.id }}">{{ agent.email }}</option>{% endfor %}
+</select>
+<div class="actions"><button type="submit">Assign ticket</button></div>
+</form>
+</td>
+</tr>
+{% empty %}
+<tr><td colspan="5">The administrator ticket queue is empty.</td></tr>
+{% endfor %}
+</tbody></table>
+</div>
+{% endblock %}
