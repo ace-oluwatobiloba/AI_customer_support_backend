@@ -52,7 +52,10 @@ def staff_portal(request):
     return render(
         request,
         "staff_portal.html",
-        {"is_admin": request.user.role == User.Role.ADMIN},
+        {
+            "is_admin": request.user.role == User.Role.ADMIN,
+            "is_agent": request.user.role == User.Role.AGENT,
+        },
     )
 
 

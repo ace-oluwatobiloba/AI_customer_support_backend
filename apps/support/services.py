@@ -291,6 +291,73 @@ def auto_assign_ticket(*, ticket_id):
     return assignment
 
 
+class TicketClaimError(TicketAssignmentError):
+    """Raised when an agent cannot claim an unassigned escalated ticket."""
+
+
+@transaction.atomic
+def claim_escalated_ticket(*, ticket_id, agent):
+    """Atomically claim an unassigned escalated ticket within agent capacity."""
+    if (
+        not getattr(agent, "is_authenticated", False)
+        or not agent.is_active
+        or agent.status != User.Status.ACTIVE
+        or agent.role != User.Role.AGENT
+    ):
+        raise TicketClaimError("Only active agents may claim tickets.")
+
+    try:
+        ticket = Ticket.objects.select_for_update().get(pk=ticket_id)
+    except Ticket.DoesNotExist as exc:
+        raise TicketClaimError("The requested ticket does not exist.") from exc
+
+    if ticket.status != Ticket.Status.ESCALATED:
+        raise TicketClaimError("Only escalated tickets may be claimed.")
+
+    current = (
+        TicketAssignment.objects.select_for_update()
+        .filter(ticket=ticket, unassigned_at__isnull=True)
+        .order_by("-assigned_at")
+        .first()
+    )
+    if current is not None:
+        raise TicketClaimError("This ticket has already been assigned.")
+
+    # Serialize workload checks for this agent. Ticket row locking prevents
+    # duplicate claims; the agent row lock prevents concurrent claims from
+    # exceeding the configured workload limit.
+    User.objects.select_for_update().get(pk=agent.pk)
+    max_workload = getattr(settings, "SUPPORT_AGENT_MAX_ACTIVE_TICKETS", 5)
+    active_statuses = (
+        Ticket.Status.OPEN, Ticket.Status.IN_PROGRESS,
+        Ticket.Status.WAITING_FOR_CUSTOMER, Ticket.Status.ESCALATED,
+    )
+    workload = TicketAssignment.objects.filter(
+        agent=agent, unassigned_at__isnull=True,
+        ticket__status__in=active_statuses,
+    ).count()
+    if max_workload < 1 or workload >= max_workload:
+        raise TicketClaimError("You have reached your active ticket workload limit.")
+
+    assignment = TicketAssignment.objects.create(
+        ticket=ticket, agent=agent, assigned_by=agent,
+        reason="Agent self-claimed an unassigned escalated ticket.",
+    )
+    from apps.notifications.models import Notification
+    from apps.notifications.services.notification_service import create_notification
+    create_notification(
+        user=agent, notification_type=Notification.Type.TICKET_ASSIGNED,
+        title="Escalated ticket claimed",
+        message=f"You claimed ticket {ticket.ticket_number} - {ticket.title}.",
+        send_email=False,
+    )
+    record_audit_event(
+        actor=agent, action="TICKET_CLAIMED", entity=ticket,
+        metadata={"assignment_id": str(assignment.pk), "agent_id": str(agent.pk)},
+    )
+    return assignment
+
+
 class TicketEscalationError(Exception):
     """Raised when a ticket escalation operation is invalid."""
 

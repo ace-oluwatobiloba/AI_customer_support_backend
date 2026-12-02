@@ -14,6 +14,10 @@ from drf_spectacular.views import (
 from config.home_views import home
 from config.permissions import ActiveStaffOnly
 from config.staff_views import staff_login, staff_logout, staff_portal
+from config.agent_views import (
+    agent_dashboard, agent_queue, agent_my_tickets, agent_ticket_detail,
+    agent_claim_ticket, agent_update_ticket, agent_takeover, agent_reply,
+)
 
 from apps.conversations.views import chat_page
 
@@ -31,6 +35,16 @@ urlpatterns = [
     path("staff/login/", staff_login, name="staff-login"),
     path("staff/", staff_portal, name="staff-portal"),
     path("staff/logout/", staff_logout, name="staff-logout"),
+
+    # Agent-facing operational workspace (Django templates; no frontend framework).
+    path("staff/agent/", agent_dashboard, name="agent-dashboard"),
+    path("staff/agent/queue/", agent_queue, name="agent-queue"),
+    path("staff/agent/tickets/", agent_my_tickets, name="agent-my-tickets"),
+    path("staff/agent/tickets/<uuid:ticket_id>/", agent_ticket_detail, name="agent-ticket-detail"),
+    path("staff/agent/tickets/<uuid:ticket_id>/claim/", agent_claim_ticket, name="agent-claim-ticket"),
+    path("staff/agent/tickets/<uuid:ticket_id>/update/", agent_update_ticket, name="agent-update-ticket"),
+    path("staff/agent/conversations/<uuid:conversation_id>/takeover/", agent_takeover, name="agent-takeover"),
+    path("staff/agent/conversations/<uuid:conversation_id>/reply/", agent_reply, name="agent-reply"),
 
     # Django administration.
     path(
