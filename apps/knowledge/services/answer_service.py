@@ -5,7 +5,7 @@ from google import genai
 from google.genai import types
 logger = logging.getLogger(__name__)
 
-DEFAULT_GENERATION_MODEL = "gemini-3.5-flash"
+DEFAULT_GENERATION_MODEL = "gemini-3.5-flash-lite"
 MAX_CONTEXT_CHARACTERS = 24000
 
 SYSTEM_INSTRUCTION = """
