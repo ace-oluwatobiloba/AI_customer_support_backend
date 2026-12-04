@@ -24,6 +24,7 @@ def _admin_required(view):
         if not (
             user.is_authenticated and user.is_active
             and user.status == User.Status.ACTIVE
+            and user.email_verified
             and user.role == User.Role.ADMIN
         ):
             return HttpResponseForbidden("Active administrator access is required.")

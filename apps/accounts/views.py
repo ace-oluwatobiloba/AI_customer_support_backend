@@ -17,6 +17,8 @@ from rest_framework_simplejwt.views import (
 from apps.accounts.serializers.authentication import (
     EligibleAccountTokenRefreshSerializer,
     VerifiedEmailTokenObtainPairSerializer,
+    StaffTokenObtainPairSerializer,
+    StaffTokenRefreshSerializer,
 )
 from apps.accounts.serializers.registration import (
     CustomerRegistrationSerializer,
@@ -312,3 +314,17 @@ class AgentStatusView(APIView):
         agent.is_active = new_status == User.Status.ACTIVE
         agent.save(update_fields=["status", "is_active", "updated_at"])
         return Response(AgentManagementSerializer(agent).data)
+
+
+class StaffTokenObtainPairView(TokenObtainPairView):
+    """Issue bearer JWTs only to active, verified AGENT and ADMIN users."""
+    permission_classes = [AllowAny]
+    authentication_classes = []
+    serializer_class = StaffTokenObtainPairSerializer
+
+
+class StaffTokenRefreshView(TokenRefreshView):
+    """Refresh bearer JWTs only for active staff accounts."""
+    permission_classes = [AllowAny]
+    authentication_classes = []
+    serializer_class = StaffTokenRefreshSerializer

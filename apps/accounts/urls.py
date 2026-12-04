@@ -9,6 +9,7 @@ from apps.accounts.views import (
     EmailVerificationView,
     EligibleAccountTokenRefreshView,
     VerifiedEmailTokenObtainPairView,
+    StaffTokenObtainPairView, StaffTokenRefreshView,
     EmployeeInvitationView, EmployeeInvitationAcceptView, AgentListView, AgentStatusView,
 )
 
@@ -36,6 +37,8 @@ urlpatterns = [
         VerifiedEmailTokenObtainPairView.as_view(),
         name="token-obtain-pair",
     ),
+    path("staff/token/", StaffTokenObtainPairView.as_view(), name="staff-token-obtain-pair"),
+    path("staff/token/refresh/", StaffTokenRefreshView.as_view(), name="staff-token-refresh"),
     path(
         "token/refresh/",
         EligibleAccountTokenRefreshView.as_view(),

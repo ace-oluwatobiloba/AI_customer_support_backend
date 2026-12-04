@@ -539,14 +539,14 @@
             function addMessage(message) {
                 const isCustomer = message.sender_type === "CUSTOMER";
                 const bubble = document.createElement("article");
-                bubble.className = `message ${isCustomer ? "customer" : "ai"}`;
+                bubble.className = `message ${isCustomer ? "customer" : (["AGENT", "ADMIN"].includes(message.sender_type) ? "agent" : "ai")}`;
 
                 const label = document.createElement("div");
                 label.className = "message-label";
                 label.textContent = isCustomer
                     ? "You"
-                    : message.sender_type === "AGENT"
-                        ? "Support agent"
+                    : (message.sender_type === "AGENT" || message.sender_type === "ADMIN")
+                        ? "Support team"
                         : message.sender_type === "SYSTEM"
                             ? "System"
                             : "AI assistant";

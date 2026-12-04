@@ -20,6 +20,7 @@ from apps.support.services import TicketClaimError, claim_escalated_ticket
 def _active_agent(user):
     return bool(user.is_authenticated and user.is_active
                 and user.status == User.Status.ACTIVE
+                and user.email_verified
                 and user.role == User.Role.AGENT)
 
 

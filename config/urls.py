@@ -1,13 +1,14 @@
 """Root URL configuration for the AI Customer Support Backend."""
 from apps.accounts.admin import secure_admin_site
 from django.urls import include, path
-from rest_framework.authentication import SessionAuthentication
 from drf_spectacular.views import (
     SpectacularAPIView, SpectacularRedocView, SpectacularSwaggerView,
 )
 from config.home_views import home
+from apps.accounts.authentication import StaffCookieJWTAuthentication
 from config.permissions import ActiveAdministratorOnly
-from config.staff_views import staff_login, staff_logout, staff_portal
+from config.staff_views import staff_portal
+from config.staff_auth_views import staff_login, staff_logout
 from config.agent_views import (
     agent_dashboard, agent_queue, agent_my_tickets, agent_ticket_detail,
     agent_claim_ticket, agent_update_ticket, agent_takeover, agent_reply,
@@ -20,7 +21,7 @@ from config.admin_staff_views import (
 )
 from apps.conversations.views import chat_page
 
-DOC_AUTHENTICATION = [SessionAuthentication]
+DOC_AUTHENTICATION = [StaffCookieJWTAuthentication]
 DOC_PERMISSION = [ActiveAdministratorOnly]
 
 urlpatterns = [

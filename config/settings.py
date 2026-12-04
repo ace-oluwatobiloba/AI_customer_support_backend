@@ -87,6 +87,7 @@ MIDDLEWARE = [
     'django.middleware.common.CommonMiddleware',
     'django.middleware.csrf.CsrfViewMiddleware',
     'django.contrib.auth.middleware.AuthenticationMiddleware',
+    'apps.accounts.staff_jwt.StaffJWTMiddleware',
     'django.contrib.messages.middleware.MessageMiddleware',
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
 ]
@@ -339,6 +340,8 @@ else:
 REST_FRAMEWORK = {
     # Authenticate API requests using JWT access tokens.
     "DEFAULT_AUTHENTICATION_CLASSES": [
+    "apps.accounts.authentication.EligibleAccountJWTAuthentication",
+    "apps.accounts.authentication.StaffCookieJWTAuthentication",
     "apps.accounts.authentication.EligibleAccountJWTAuthentication",
     ],
 

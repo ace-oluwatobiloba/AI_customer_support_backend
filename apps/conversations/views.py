@@ -4,6 +4,7 @@ from django.shortcuts import get_object_or_404, render
 
 from rest_framework import status
 from rest_framework.permissions import IsAuthenticated
+from apps.support.permissions import IsCustomer
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
@@ -60,7 +61,7 @@ logger = logging.getLogger(__name__)
 )
 
 class ConversationListCreateView(APIView):
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsCustomer]
 
     def get(self, request):
         conversations = Conversation.objects.filter(
@@ -96,7 +97,7 @@ class ConversationListCreateView(APIView):
 )
 
 class ConversationDetailView(APIView):
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsCustomer]
 
     def get(self, request, conversation_id):
         conversation = get_object_or_404(
@@ -131,7 +132,7 @@ class ConversationDetailView(APIView):
 )
 
 class ConversationMessagesView(APIView):
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsCustomer]
 
     def get_conversation(self, request, conversation_id):
         return get_object_or_404(
@@ -153,16 +154,28 @@ class ConversationMessagesView(APIView):
         serializer.is_valid(raise_exception=True)
         content = serializer.validated_data["content"]
 
-        # Only active conversations can receive AI-generated responses.
-        if conversation.status != Conversation.Status.ACTIVE:
+        # Human-active conversations remain open for customer/agent messages,
+        # but must never re-enter the AI/RAG response pipeline.
+        if conversation.status == Conversation.Status.AGENT_ACTIVE:
+            customer_message = Message.objects.create(
+                conversation=conversation,
+                sender_user=request.user,
+                sender_type=Message.SenderType.CUSTOMER,
+                content=content,
+            )
+            conversation.save(update_fields=["updated_at"])
             return Response(
                 {
-                    "detail": (
-                        "This conversation is not active for AI responses. "
-                        "Please continue through the assigned support agent "
-                        "or open a new conversation."
-                    )
+                    "customer_message": MessageSerializer(customer_message).data,
+                    "human_handoff": True,
+                    "detail": "Your message was sent to the assigned support team.",
                 },
+                status=status.HTTP_201_CREATED,
+            )
+
+        if conversation.status != Conversation.Status.ACTIVE:
+            return Response(
+                {"detail": "This conversation is no longer accepting messages. Please open a new conversation."},
                 status=status.HTTP_409_CONFLICT,
             )
 

@@ -400,3 +400,49 @@ class ExistingAccessTokenEligibilityTests(APITestCase):
 
         response = self.make_request()
         self.assertEqual(response.status_code, 401)
+
+class PortalRoleSeparationTests(APITestCase):
+    def setUp(self):
+        self.password = "A-Strong-Unique-Test-Password-482!"
+        self.customer_login = reverse("accounts:token-obtain-pair")
+        self.staff_login = reverse("accounts:staff-token-obtain-pair")
+        self.customer = User.objects.create_user(
+            email="role.customer@example.com", password=self.password,
+            role=User.Role.CUSTOMER, status=User.Status.ACTIVE, email_verified=True,
+        )
+        self.agent = User.objects.create_user(
+            email="role.agent@example.com", password=self.password,
+            role=User.Role.AGENT, status=User.Status.ACTIVE, email_verified=True,
+        )
+        self.admin = User.objects.create_user(
+            email="role.admin@example.com", password=self.password,
+            role=User.Role.ADMIN, status=User.Status.ACTIVE, email_verified=True,
+            is_staff=True,
+        )
+
+    def _login(self, url, user):
+        return self.client.post(url, {"email": user.email, "password": self.password}, format="json")
+
+    def test_customer_login_rejects_agent_and_admin(self):
+        for user in (self.agent, self.admin):
+            response = self._login(self.customer_login, user)
+            self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+
+    def test_staff_login_rejects_customer(self):
+        response = self._login(self.staff_login, self.customer)
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+
+    def test_customer_and_staff_login_issue_tokens_to_permitted_roles(self):
+        self.assertEqual(self._login(self.customer_login, self.customer).status_code, status.HTTP_200_OK)
+        self.assertEqual(self._login(self.staff_login, self.agent).status_code, status.HTTP_200_OK)
+        self.assertEqual(self._login(self.staff_login, self.admin).status_code, status.HTTP_200_OK)
+
+    def test_customer_refresh_rejects_staff_refresh_token(self):
+        token = str(RefreshToken.for_user(self.agent))
+        response = self.client.post(reverse("accounts:token-refresh"), {"refresh": token}, format="json")
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+
+    def test_staff_refresh_rejects_customer_refresh_token(self):
+        token = str(RefreshToken.for_user(self.customer))
+        response = self.client.post(reverse("accounts:staff-token-refresh"), {"refresh": token}, format="json")
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)

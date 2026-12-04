@@ -396,3 +396,66 @@ class ConversationAPITests(APITestCase):
         self.assertEqual(len(response.data), 1)
         self.assertEqual(response.data[0]["id"], str(message.pk))
         self.assertEqual(response.data[0]["content"], "Previous question")
+
+
+class AgentActiveCustomerMessagingTests(APITestCase):
+    def setUp(self):
+        User = get_user_model()
+        self.customer = User.objects.create_user(
+            email="human.active.customer@example.com",
+            password="Test-password-123!",
+            role=User.Role.CUSTOMER,
+            status=User.Status.ACTIVE,
+        )
+        self.conversation = Conversation.objects.create(
+            customer=self.customer,
+            title="Human support follow-up",
+            status=Conversation.Status.AGENT_ACTIVE,
+        )
+        self.client.force_authenticate(user=self.customer)
+
+    @patch("apps.conversations.views.answer_question")
+    def test_customer_message_is_saved_without_invoking_ai(self, mock_answer):
+        response = self.client.post(
+            reverse("conversation-messages", kwargs={"conversation_id": self.conversation.pk}),
+            {"content": "I have another detail to add."},
+            format="json",
+        )
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        self.assertTrue(response.data["human_handoff"])
+        self.assertEqual(
+            response.data["customer_message"]["sender_type"],
+            Message.SenderType.CUSTOMER,
+        )
+        self.assertTrue(Message.objects.filter(
+            conversation=self.conversation,
+            sender_type=Message.SenderType.CUSTOMER,
+            content="I have another detail to add.",
+        ).exists())
+        mock_answer.assert_not_called()
+
+    def test_resolved_conversation_rejects_new_customer_message(self):
+        self.conversation.status = Conversation.Status.RESOLVED
+        self.conversation.save(update_fields=["status"])
+        response = self.client.post(
+            reverse("conversation-messages", kwargs={"conversation_id": self.conversation.pk}),
+            {"content": "A follow-up"},
+            format="json",
+        )
+        self.assertEqual(response.status_code, status.HTTP_409_CONFLICT)
+        self.assertFalse(Message.objects.filter(
+            conversation=self.conversation,
+            content="A follow-up",
+        ).exists())
+
+    def test_staff_role_cannot_use_customer_conversation_api(self):
+        User = get_user_model()
+        agent = User.objects.create_user(
+            email="human.active.agent@example.com",
+            password="Test-password-123!",
+            role=User.Role.AGENT,
+            status=User.Status.ACTIVE,
+        )
+        self.client.force_authenticate(user=agent)
+        response = self.client.get(reverse("conversation-list-create"))
+        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)

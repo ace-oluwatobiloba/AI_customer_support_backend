@@ -1,6 +1,7 @@
 from django.contrib import admin
 from django.contrib.admin.forms import AdminAuthenticationForm
 from django.core.exceptions import ValidationError
+from django.shortcuts import redirect
 
 from apps.accounts.models import User
 
@@ -33,6 +34,13 @@ class SecureAdminSite(admin.AdminSite):
     site_title = "Customer Support Admin"
     index_title = "Administration Dashboard"
     login_form = SecureAdminAuthenticationForm
+
+    def login(self, request, extra_context=None):
+        # Staff authentication is JWT-cookie based. Do not expose Django's
+        # session-creating admin login form as an alternate authentication path.
+        if self.has_permission(request):
+            return redirect("secure_admin:index")
+        return redirect("staff-login")
 
     def has_permission(self, request):
         user = request.user
